@@ -1,5 +1,6 @@
 import type {Request, Response} from "express";
 import { prisma } from "../prisma"
+import { Prisma } from "../../generated/prisma/client"
 import {z} from "zod";
 import { notificarProgresoCola } from "../services/pushService";
 import { io } from "../socket"
@@ -148,30 +149,44 @@ export const sacarTurno = async (req: Request, res: Response ) => {
             return res.status(400).json({error: "Ya tenés un turno activo en este organismo "})
         }
     }
- 
-    //obtiene el ultimo numero que salió en la sucursal
-    //si por ejemplo ya salió el 1 2 y 3 esto obtiene ese último número al ordenarlo de forma descendente (3, 2, 1)
-    const ultimoTurnoHoy = await prisma.turno.findFirst({
-        where: {
-            sucursalId,
-            creadoEn: {gte: hoy}
-        },
-        orderBy: { numero: "desc"},
-    })
+    
+    //intenta crear el turno con el siguiente numero de la fila, si alguien ya tomó ese numero lo intenta de nuevo con otro hasta 15 veces, luego da un error
+    let turnoCreado = null;
+    for (let intento = 0; intento < 15 && !turnoCreado; intento++) {
+        const ultimoTurnoHoy = await prisma.turno.findFirst({
+            where: { sucursalId, fecha: hoy},
+            orderBy: { numero: "desc" }
+        })
+        const siguienteNumero = ultimoTurnoHoy ? ultimoTurnoHoy.numero + 1 : 1
 
-    //una vez obtiene ese número le suma uno para darle el número que será el que obtenga la persona que está sacando turno
-    const siguienteNumero = ultimoTurnoHoy ? ultimoTurnoHoy.numero + 1 : 1;
+        try {
+            turnoCreado = await prisma.turno.create({
+                data: {
+                    numero: siguienteNumero,
+                    estado: "ACTIVO",
+                    fecha: hoy,
+                    sucursalId,
+                    ciudadanoId: ciudadanoId ?? null,
+                }
+            })
+        } catch (error) {
+            //p2002 referencia al duplicado de la combinación de sucursalId + fecha + numero
+            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
 
-
-    //crea la fila del turno y si corresponde, quien lo sacó. 
-    const turnoCreado = await prisma.turno.create({
-        data: {
-            numero: siguienteNumero,
-            estado: "ACTIVO",
-            sucursalId,
-            ciudadanoId: ciudadanoId ?? null,
+                await new Promise((resolver) => setTimeout(resolver, Math.random() * 50));
+                
+                continue
+            } 
+                throw error;
+                
         }
-    })
+    }
+
+    if (!turnoCreado) {
+        return res.status(500).json({ error: "No se puede emitir el turno, intenta de nuevo "})
+    }
+
+
     //emit para avisar a la tv y catalogo del turno nuevo
     io?.emit("cola-actualizada", { sucursalId}) ; 
     return res.status(201).json(turnoCreado);

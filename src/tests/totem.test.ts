@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { prisma } from "../prisma";
 import request from "supertest";
 import app from "../app";
 
@@ -76,4 +77,58 @@ describe("tótem", () => {
         expect(respuesta.status).toBe(401)
         expect(respuesta.body.codigo).toBe("TOTEM_NO_AUTORIZADO")
     })
+
+    describe("emisión simultánea de turnos", () => {
+    let tokenTotem = ""
+    let sucursalId = 0
+    const idsCreados: number[] = []
+
+    //activa un tótem propio para este bloque (el del bloque anterior quedó cortado en su último test)
+    beforeAll(async () => {
+        const loginAdmin = await request(app)
+            .post("/api/auth/login")
+            .send({
+                identificador: process.env.ADMIN_TESTING_USERNAME,
+                contrasena: process.env.ADMIN_TESTING_PASSWORD,
+                esFuncionario: true,
+            })
+        const tokenAdmin = loginAdmin.body.token
+
+        const generado = await request(app)
+            .post("/api/admin/totem/codigo")
+            .set("Authorization", `Bearer ${tokenAdmin}`)
+
+        const activado = await request(app)
+            .post("/api/totem/activar")
+            .send({ codigo: generado.body.codigo })
+        tokenTotem = activado.body.token
+        sucursalId = activado.body.sucursalId
+    })
+
+    //borra los turnos que creó el test para no ensuciar la base
+    afterAll(async () => {
+        await prisma.turno.deleteMany({ where: { id: { in: idsCreados } } })
+    })
+
+    it("10 pedidos a la vez reciben 10 números distintos", async () => {
+        //se crean los 10 pedidos y se esperan juntos, así llegan prácticamente al mismo tiempo
+        const respuestas = await Promise.all(
+            Array.from({ length: 10 }, () =>
+                request(app)
+                    .post("/api/turnos")
+                    .set("Authorization", `Bearer ${tokenTotem}`)
+                    .send({ sucursalId })
+            )
+        )
+
+        const estados = respuestas.map((r) => r.status)
+        const creados = respuestas.filter((r) => r.status === 201)
+        creados.forEach((r) => idsCreados.push(r.body.id))
+        const numeros = creados.map((r) => r.body.numero)
+
+        expect(estados.every((e) => e === 201), `estados recibidos: ${estados}`).toBe(true)
+        expect(new Set(numeros).size, `números recibidos: ${numeros}`).toBe(numeros.length)
+    })
 })
+})
+

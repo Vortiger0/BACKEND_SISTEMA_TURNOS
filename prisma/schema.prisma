@@ -167,6 +167,10 @@ model Turno {
   estado EstadoTurno
   //se usa para que turnos corresponden a hoy, es un campo que se completa solo al crear el turno, con la fecha/hora exacta del momento
   creadoEn DateTime @default(now())
+
+  //solo la fecha del día en que se emitió el turno, es lo que permite aplicar la regla de número único por sucursal y por día
+  fecha DateTime @db.Date
+
   //se usa para saber el último numero llamado en la sucursal, al inicio del día aún no llama a nadie por lo que puede ser null
   llamadoEn DateTime?
   sucursalId Int
@@ -182,6 +186,8 @@ model Turno {
   sucursal Sucursal @relation(fields: [sucursalId], references: [id])
   ciudadano Ciudadano? @relation(fields: [ciudadanoId], references: [id])
   funcionario Funcionario? @relation(fields: [funcionarioId], references: [id])
+  //la combinación de sucursal, fecha y numero debe ser única para que no se repitan los números de turno en un mismo día
+  @@unique([sucursalId, fecha, numero])
 
 }
 

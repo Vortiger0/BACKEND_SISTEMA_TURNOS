@@ -62,15 +62,19 @@ describe('Funcionario llama turnos y los marca como ausentes', () => {
         expiresIn: '5m',
       });
 
+      // Día de hoy sin hora: el turno exige la fecha en la que se emitió
+      const hoy = new Date();
+      hoy.setHours(0, 0, 0, 0);
+
       // Tres turnos en espera (creados fuera de orden a propósito)
       const numeros = [3, 1, 2];
       for (const numero of numeros) {
         await prisma.turno.create({
-          data: { numero, estado: 'ACTIVO', sucursalId: sucursal.id },
+          data: { numero, estado: 'ACTIVO', fecha: hoy, sucursalId: sucursal.id },
         });
       }
 
-            // El funcionario llama solo al primero: debe ser el #1 (siempre el número más bajo pendiente)
+      // El funcionario llama solo al primero: debe ser el #1 (siempre el número más bajo pendiente)
       const resPrimero = await request(app)
         .post('/api/funcionario/siguiente')
         .set('Authorization', `Bearer ${token}`);

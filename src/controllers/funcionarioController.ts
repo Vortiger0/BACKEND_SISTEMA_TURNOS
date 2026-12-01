@@ -3,25 +3,38 @@ import { prisma } from "../prisma";
 import { notificarTurnoLlamado, notificarProgresoCola } from "../services/pushService";
 import {io} from "../socket"
 
-//llama el numero en estado ACTIVO de la fila en la sucursal, lo pasa a EN_ATENCION
-//para este funcionario y avisa por push. Devuelve el turno, o null si no hay nadie esperando
+
+
 const llamarAlProximo = async (funcionario: { id: number; sucursalId: number; numeroCaja: number }) => {
-    const proximo = await prisma.turno.findFirst({
-        where: { sucursalId: funcionario.sucursalId, estado: "ACTIVO" },
-        orderBy: { numero: "asc" },
-    });
-    if (!proximo) return null;
+    
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
 
-    const llamado = await prisma.turno.update({
-        where: { id: proximo.id },
-        data: { estado: "EN_ATENCION", funcionarioId: funcionario.id, llamadoEn: new Date() },
-    });
+    //si otra caja se lleva el turno entre la busqueda y el cambio, se vuelve a buscar al siguiente (max 5 intentos)
+    for (let intento = 0; intento < 5; intento++) {
+        const proximo = await prisma.turno.findFirst({
+            where: { sucursalId: funcionario.sucursalId, estado: "ACTIVO", fecha: hoy },
+            orderBy: { numero: "asc"}
+        })
+        if(!proximo) return null;
 
-    void notificarTurnoLlamado(llamado, funcionario.numeroCaja)
-        .then(() => notificarProgresoCola(funcionario.sucursalId))
-        .catch((error) => console.error("[push] Error tras llamar turnos", error));
+        const resultado = await prisma.turno.updateMany({
+            where: { id: proximo.id, estado: "ACTIVO"},
+            data: { estado: "EN_ATENCION", funcionarioId: funcionario.id, llamadoEn: new Date() },
 
-    return llamado;
+        });
+
+        if (resultado.count === 0) continue;
+
+        const llamado = await prisma.turno.findUniqueOrThrow({ where: { id: proximo.id}});
+
+        void notificarTurnoLlamado(llamado, funcionario.numeroCaja)
+            .then(() => notificarProgresoCola(funcionario.sucursalId))
+            .catch((error) => console.error("[push] Error tras llamar turnos", error));
+
+        return llamado;
+    }
+    return null;
 };
 
 //confirma que quien está pidiendo "siguiente" sea un funcionario real

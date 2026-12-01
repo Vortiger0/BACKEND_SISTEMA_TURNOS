@@ -89,11 +89,16 @@ describe("Funcionarios (Admin) - eliminar en su propia sucursal", () => {
                 }
             });
 
+            //día de hoy sin hora: el turno exige la fecha en la que se emitió
+            const hoy = new Date();
+            hoy.setHours(0, 0, 0, 0);
+
             //turno en atención atribuido a ese funcionario
             await prisma.turno.create({
                 data: {
                     numero: 9999,
                     estado: "EN_ATENCION",
+                    fecha: hoy,
                     sucursalId: sucursalAdminId,
                     funcionarioId: usuario.id,
                     llamadoEn: new Date(),

@@ -17,3 +17,5 @@ httpServer.listen(config.puerto, () => {
 cron.schedule("00 00 * * *", () => {
   cerrarTurnosVencidos()
 })
+
+cerrarTurnosVencidos()

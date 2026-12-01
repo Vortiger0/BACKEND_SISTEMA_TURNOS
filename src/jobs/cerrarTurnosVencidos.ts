@@ -2,6 +2,8 @@ import {prisma} from "../prisma"
 
 //job que resuelve el problema del conteo del catalogo que iba aumentando indefinidamente con turnos viejos que no se atendieron nunca
 export const cerrarTurnosVencidos = async () => {
+
+    try {
     //fecha de hoy con la hora en 0
     const hoy = new Date();
     hoy.setHours(0, 0, 0, 0);
@@ -18,7 +20,9 @@ export const cerrarTurnosVencidos = async () => {
     });
 
     console.log(`Turnos vencidos cerrados: ${resultado.count}`)
-
+    } catch (error) {
+        console.error("Error al cerrar turnos vencidos", error)
+    }
 
 } 
 
