@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { config } from "../config"
+import { prisma } from "../prisma"
 
 //middleware para confirmar que el pedido venga con un token válido antes de dejarlo ir hacia la ruta que lo use
 export const verificarToken = (req: Request, res: Response, next: NextFunction) => {
@@ -69,4 +70,84 @@ export const verificarToken = (req: Request, res: Response, next: NextFunction) 
     }
     next()
 
+}
+
+//middleware que solo deja pasar a un ciudadano con sesión o un totem activado, cualquier otro pedido es rechazado
+export const verificarEmisor = async (req: Request, res: Response, next: NextFunction) => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith("Bearer")) {
+        return res.status(401).json({ error: "No autenticado"})
+    }
+
+    const token = authHeader.split(" ")[1]
+    if(!token){
+        return res.status(401).json({ error: "No autenticado"})
+    }
+
+    let payload: { id?: number, rol: string; sucursalId?: number; version?: number}
+    try {
+        payload = jwt.verify(token, config.jwtSecret) as unknown as typeof payload;
+    } catch {
+        return res.status(401).json({ error: "Token inválido"})
+    }
+
+    //un ciudadano con sesión pasa como siempre
+    if(payload.rol === "CIUDADANO" && payload.id) {
+        req.usuario = { id: payload.id, rol: payload.rol}
+        return next();
+    }
+
+    if(payload.rol === "TOTEM" && typeof payload.sucursalId === "number") {
+        try {
+            const totem = await prisma.totem.findUnique({ where: { sucursalId: payload.sucursalId }})
+
+            if (!totem || !totem.activo || totem.version !== payload.version) {
+                return res.status(401).json({ error: "Totem no autorizado", codigo: "TOTEM_NO_AUTORIZADO"})
+            }
+
+            req.totem = { sucursalId: totem.sucursalId}
+            return next();
+
+        } catch {
+            return res.status(500).json({ error: "Error interno del servidor"})
+        }
+    }
+
+    return res.status(403).json({ error: "No tienes permiso para esta acción"})
+    
+}
+
+//Comprueba que el totem exista, esté activo y la version del token coincida con la de la bd
+export const verificarTotem = async (req: Request, res: Response, next: NextFunction) => {
+    const header = req.headers.authorization
+    if (!header?.startsWith("Bearer ")) {
+        return res.status(401).json({ error: "No autenticado" })
+    }
+    const token = header.split(" ")[1]
+
+    if (!token) {
+    return res.status(401).json({ error: "No autenticado" })
+    }
+
+    let payload: { rol: string; sucursalId?: number; version?: number }
+    try {
+        payload = jwt.verify(token, config.jwtSecret) as { rol: string; sucursalId?: number; version?: number }
+    } catch {
+        return res.status(401).json({ error: "Token inválido" })
+    }
+
+    if (payload.rol !== "TOTEM" || typeof payload.sucursalId !== "number") {
+        return res.status(403).json({ error: "No tienes permiso para esta acción"})
+    }
+
+    try {
+        const totem = await prisma.totem.findUnique({ where: { sucursalId: payload.sucursalId}})
+        if (!totem || !totem.activo || totem.version !== payload.version) {
+            return res.status(401).json({ error: "Totem no autorizado", codigo: "TOTEM_NO_AUTORIZADO"})
+        }
+        req.totem = { sucursalId: totem.sucursalId}
+        return next()
+    } catch {
+        return res.status(500).json({ error: "Error interno del servidor"})
+    }
 }

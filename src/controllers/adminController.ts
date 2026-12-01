@@ -1,9 +1,12 @@
-import type {Request, Response} from "express";
+import type {NextFunction, Request, Response} from "express";
 import {prisma} from "../prisma"
 import {z} from "zod";
 import bcrypt from "bcryptjs";
+import { generarCodigo, hashearCodigo } from "../utils/codigoTotem";
 
 
+//duracion del codigo del totem
+const VENCIMIENTO_CODIGO_MIN = 60
 
 
 //valida los datos del día individual dentro del array horarios, que día de la semana es, si atiende ese día y en qué horario
@@ -899,3 +902,141 @@ export const obtenerEstadisticas = async (req: Request, res: Response) => {
 
     return res.json({ dias, desde, total:turnos.length, porEstado, porDiaSemana, porMes, esperaPromedioMin })
 }
+
+export const obtenerTotem = async (req: Request, res: Response) => {
+    const adminId = req.usuario?.id;
+
+    if (!adminId) {
+        return res.status(401).json({ error: "No autenticado" });
+    }
+
+    const admin = await prisma.admin.findUnique({
+        where: { id: adminId },
+    })
+
+    if (!admin) {
+        return res.status(404).json({ error: "Administrador no encontrado" });
+    }
+
+    try{
+        const totem = await prisma.totem.findUnique
+        ({ where: { sucursalId: admin.sucursalId } 
+        })
+
+        //marca el estado del totem, arranca por defecto en SIN_TOTEM
+        let estado: "SIN_TOTEM" | "ESPERANDO" | "ACTIVO" = "SIN_TOTEM"
+        if (totem?.activo) estado = "ACTIVO"
+        else if (totem?.codigoHash) estado = "ESPERANDO"
+
+        //true si el totem tiene un código que ya venció
+        const codigoVencido = !!totem?.codigoVenceEn && totem.codigoVenceEn < new Date()
+
+        return res.json({
+            estado,
+            codigoGeneradoEn: totem?.codigoGeneradoEn ?? null,
+            codigoVenceEn: totem?.codigoVenceEn ?? null,
+            codigoVencido,
+            activadoEn: totem?.activadoEn ?? null,
+        })
+    } catch (error) {
+        return res.status(500).json({ error: "Error interno del servidor" });
+    }
+    }
+
+export const generarCodigoTotem  = async (req: Request, res: Response) => {
+    const adminId = req.usuario?.id;
+
+    if (!adminId) {
+        return res.status(401).json({ error: "No autenticado" });
+    }
+
+    const admin = await prisma.admin.findUnique({
+        where: { id: adminId },
+    })
+
+    if (!admin) {
+        return res.status(404).json({ error: "Administrador no encontrado" });
+    }
+
+    try { 
+        //muestra el codigo claro para el admin, el hash para la base, la fecha actual y el momento del vencimiento del codigo
+        const codigo = generarCodigo();
+        const codigoHash = hashearCodigo(codigo);
+        const ahora = new Date();
+        const venceEn = new Date(ahora.getTime() + VENCIMIENTO_CODIGO_MIN * 60 * 1000);
+
+        //si la sucursal no tiene fila del totem la crea y de tenerla le hace update poniendo activo en false, activadoEn:null y suma 1 a la version
+        await prisma.totem.upsert({
+            where: { sucursalId: admin.sucursalId},
+            create: {
+                sucursalId: admin.sucursalId,
+                codigoHash,
+                codigoGeneradoEn: ahora,
+                codigoVenceEn: venceEn,
+                activo: false,
+                version: 1
+            },
+            update: {
+                codigoHash,
+                codigoGeneradoEn: ahora,
+                codigoVenceEn: venceEn,
+                activo: false,
+                activadoEn: null,
+                version: { increment: 1}
+            }
+        })
+        return res.status(201).json({ codigo, venceEn})
+    } catch (error) {
+        return res.status(500).json({error: "Error interno del servidor"})
+    }
+    
+    }
+
+    export const cancelarCodigoTotem  = async (req: Request, res: Response) => {
+    const adminId = req.usuario?.id;
+
+    if (!adminId) {
+        return res.status(401).json({ error: "No autenticado" });
+    }
+
+    const admin = await prisma.admin.findUnique({
+        where: { id: adminId },
+    })
+
+    if (!admin) {
+        return res.status(404).json({ error: "Administrador no encontrado" });
+    }
+
+    try {
+        //intenta borrar el codigo pendiente si se cumplen las 3 condiciones
+        //que sea la sucursal del admin, que el totem no esté activado y que haya un código guardado
+
+        const resultado = await prisma.totem.updateMany({
+            where: {
+                sucursalId: admin.sucursalId,
+                activo: false,
+                codigoHash: { not: null}
+            },
+            data: {
+                //borra el codigo y suma 1 a la versión
+                codigoHash: null,
+                codigoGeneradoEn: null,
+                codigoVenceEn: null,
+                version: { increment: 1}
+            }
+        })
+
+        
+        if ( resultado.count === 0 ) {
+            return res.status(409).json({ error: "No hay un código pendiente para cancelar"})
+        }
+
+        return res.status(200).json({ mensaje: "Código cancelado"})
+
+    } catch (error) {
+        return res.status(500).json({ error: "Error interno del servidor"})
+    }
+
+}
+
+
