@@ -259,11 +259,18 @@ export const cancelarTurno = async (req: Request, res: Response) => {
         return res.status(400).json({error: "Este turno no se puede cancelar"});
     }
 
-    //actualiza el estado a cancelado 
-    await prisma.turno.update({
-        where: {id: turnoId},
-        data: {estado: "CANCELADO"},
-    });
+    //Cancela solo si el turno sigue activo, si fue llamado count vale 0 y no se cancela
+    const resultado = await prisma.turno.updateMany({
+        where: {id: turnoId, estado: "ACTIVO"},
+        data: {estado: "CANCELADO"}
+    })
+
+    if (resultado.count === 0) {
+        return res.status(409).json({ error: "El turno ya no se puede cancelar"})
+    }
+
+
+
     void notificarProgresoCola(turno.sucursalId);
     //libera un cupo, que el catalogo debe reflejar
     io?.emit("cola-actualizada", { sucursalId: turno.sucursalId})
