@@ -4,6 +4,7 @@ import {z} from "zod";
 import { hashearCodigo } from "../utils/codigoTotem";
 import jwt from "jsonwebtoken";
 import { config } from "../config";
+import { io } from "../socket";
 
 //descripcion de la forma que debe tener el pedido al dispositivo, un codigo en texto
 const esquemaActivacion = z.object({
@@ -73,6 +74,8 @@ export const activarTotem = async (req: Request, res: Response) => {
             config.jwtSecret,
             { expiresIn: DURACION_TOKEN_TOTEM }
         )
+
+        io?.emit("totem-actualizado", { sucursalId: totemPendiente.sucursalId})
 
         return res.status(200).json({ token, sucursalId: totemPendiente.sucursalId })
                 

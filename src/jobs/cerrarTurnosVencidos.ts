@@ -21,7 +21,7 @@ export const cerrarTurnosVencidos = async () => {
 
     console.log(`Turnos vencidos cerrados: ${resultado.count}`)
     } catch (error) {
-        console.error("Error al cerrar turnos vencidos", error)
+        console.error("Error al cerrar turnos vencidos", (error as any)?.meta?.driverAdapterError?.cause);
     }
 
 } 

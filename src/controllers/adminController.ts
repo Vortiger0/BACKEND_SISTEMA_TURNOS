@@ -3,7 +3,7 @@ import {prisma} from "../prisma"
 import {z} from "zod";
 import bcrypt from "bcryptjs";
 import { generarCodigo, hashearCodigo } from "../utils/codigoTotem";
-
+import {io} from "../socket"
 
 //duracion del codigo del totem
 const VENCIMIENTO_CODIGO_MIN = 60
@@ -985,6 +985,8 @@ export const generarCodigoTotem  = async (req: Request, res: Response) => {
                 version: { increment: 1}
             }
         })
+        
+        io?.emit("totem-actualizado", { sucursalId: admin.sucursalId })
         return res.status(201).json({ codigo, venceEn})
     } catch (error) {
         return res.status(500).json({error: "Error interno del servidor"})
@@ -1031,7 +1033,10 @@ export const generarCodigoTotem  = async (req: Request, res: Response) => {
             return res.status(409).json({ error: "No hay un código pendiente para cancelar"})
         }
 
+        io?.emit("totem-actualizado", { sucursalId: admin.sucursalId })
+
         return res.status(200).json({ mensaje: "Código cancelado"})
+        
 
     } catch (error) {
         return res.status(500).json({ error: "Error interno del servidor"})
