@@ -120,6 +120,7 @@ export const actualizarHorarios = async (req: Request, res: Response) => {
         });
     }
 
+    io?.emit("cola-actualizada", { sucursalId: admin.sucursalId })
     return res.json({ mensaje: "Horarios actualizados correctamente"})
 
    
@@ -176,6 +177,7 @@ export const crearExcepcion = async (req: Request, res: Response) => {
             }
         })
 
+        io?.emit("cola-actualizada", { sucursalId: admin.sucursalId })
         return res.status(201).json(excepcionCreada)
     }
 
@@ -223,6 +225,7 @@ export const crearExcepcion = async (req: Request, res: Response) => {
             where: {id: excepcionId},
         });
         
+        io?.emit("cola-actualizada", { sucursalId: admin.sucursalId })
         return res.json({ mensaje: "Excepción eliminada correctamente"})
     }
 
@@ -619,6 +622,7 @@ export const crearExcepcion = async (req: Request, res: Response) => {
             data: {direccion, telefono, latitud, longitud},
         })
 
+        io?.emit("cola-actualizada", { sucursalId: admin.sucursalId })
         return res.json({mensaje: "Datos del local actualizados correctamente"})
 
     }
