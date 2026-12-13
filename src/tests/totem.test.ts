@@ -11,6 +11,12 @@ describe("tótem", () => {
 
     // Antes de los tests: login de admin, genera un código y activa el tótem.
     beforeAll(async () => {
+        //deja al admin de testing con el cambio de credenciales ya hecho, para que el bloqueo no le corte los pedidos
+        await prisma.admin.update({
+            where: { nombreUsuario: process.env.ADMIN_TESTING_USERNAME as string },
+            data: { debeCambiarCredenciales: false },
+        })
+
         const loginAdmin = await request(app)
             .post("/api/auth/login")
             .send({
@@ -131,4 +137,3 @@ describe("tótem", () => {
     })
 })
 })
-

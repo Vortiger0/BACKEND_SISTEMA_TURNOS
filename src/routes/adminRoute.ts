@@ -1,8 +1,10 @@
 import express from "express"
 import { actualizarHorarios, crearExcepcion, eliminarExcepcion, obtenerConfiguracion, crearFuncionario, listarFuncionarios, editarFuncionario, eliminarFuncionario, obtenerDatosLocal, actualizarDatosLocal, obtenerResumenInicio, obtenerEstadisticas, obtenerTotem, generarCodigoTotem, cancelarCodigoTotem } from '../controllers/adminController';
-import { verificarToken, verificarRol } from "../middlewares/authMiddleware";
+import { verificarToken, verificarRol, exigirCredencialesCambiadas } from "../middlewares/authMiddleware";
 
 const router: express.Router = express.Router();
+
+router.use(verificarToken, verificarRol(["ADMIN"]), exigirCredencialesCambiadas);
 
 router.put("/horarios", verificarToken, verificarRol(["ADMIN"]), actualizarHorarios)
 router.post("/excepciones", verificarToken, verificarRol(["ADMIN"]), crearExcepcion)

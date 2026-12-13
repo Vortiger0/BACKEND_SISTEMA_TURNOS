@@ -151,3 +151,33 @@ export const verificarTotem = async (req: Request, res: Response, next: NextFunc
         return res.status(500).json({ error: "Error interno del servidor"})
     }
 }
+
+//bloquea al admin que todavía no cambió sus credenciales iniciales, se consulta en la bd cada pedido
+export const exigirCredencialesCambiadas = async (req: Request, res: Response, next: NextFunction) => {
+    if (!req.usuario) {
+        return res.status(401).json({ error: "No autenticado"})
+    }
+
+    try {
+        const admin = await prisma.admin.findUnique({
+            where: { id: req.usuario.id },
+            select: { debeCambiarCredenciales: true }
+        })
+
+        if (!admin) {
+            return res.status(404).json({ error: "No auntenticado" })
+        }
+
+        if (admin.debeCambiarCredenciales) {
+            return res.status(403).json({
+                error: "Debe cambiar sus credenciales antes de continuar",
+                codigo: "DEBE_CAMBIAR_CREDENCIALES"
+            })
+        }
+
+        next()
+
+        }catch {
+        return res.status(500).json({ error: "Error interno del servidor" })
+        }
+    }

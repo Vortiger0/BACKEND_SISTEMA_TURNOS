@@ -9,6 +9,12 @@ describe("Funcionarios (Admin) - IDOR", () => {
     let tokenAdminTesting: string;
 
     beforeAll(async () => {
+        //deja al admin de testing con el cambio de credenciales ya hecho, para que el bloqueo no le corte los pedidos
+        await prisma.admin.update({
+            where: { nombreUsuario: process.env.ADMIN_TESTING_USERNAME as string },
+            data: { debeCambiarCredenciales: false },
+        });
+
         const loginAdminTesting = await request(app)
             .post("/api/auth/login")
             .send({
